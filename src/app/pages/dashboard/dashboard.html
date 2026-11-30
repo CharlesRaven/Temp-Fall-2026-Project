@@ -1,3 +1,4 @@
+
 <main class="dashboard-container">
   <h2>Student Dashboard</h2>
   <p>Welcome to your degree planning website!</p>
@@ -47,5 +48,65 @@
       <p>Status: {{ progress.Status }}</p>
       <p>GPA: {{ progress.GPA ?? 'Not Available' }}</p>
     </section>
+  }
+
+  @if (coursesLoading) {
+    <p>Loading course information...</p>
+  }
+
+  @if (coursesErrorMessage) {
+    <p role="alert">{{ coursesErrorMessage }}</p>
+  }
+
+  @if (!coursesLoading && !coursesErrorMessage && !errorMessage) {
+
+    <section class="dashboard-card">
+      <h3>Completed Courses ({{ completedCourses.length }})</h3>
+
+      @if (completedCourses.length === 0) {
+        <p>No completed courses found.</p>
+      } @else {
+        <ul>
+          @for (course of completedCourses; track $index) {
+           <li class="course-row">
+  <span>{{ course.courseCode }} - {{ course.title }}</span>
+
+  <button
+    type="button"
+    class="incomplete-btn"
+    (click)="markCourseIncomplete(course.courseCode)"
+    [disabled]="updatingCourse || coursesLoading">
+    Undo
+   </button>
+     </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="dashboard-card">
+      <h3>Incomplete Courses ({{ incompleteCourses.length }})</h3>
+
+      @if (incompleteCourses.length === 0) {
+        <p>No incomplete courses found.</p>
+      } @else {
+        <ul>
+          @for (course of incompleteCourses; track $index) {
+           <li class="course-row">
+  <span>{{ course.courseCode }} - {{ course.title }}</span>
+
+  <button
+    type="button"
+    class="complete-btn"
+    (click)="markCourseCompleted(course.courseCode)"
+    [disabled]="updatingCourse">
+    Complete
+   </button>
+        </li>
+          }
+        </ul>
+      }
+    </section>
+
   }
 </main>

@@ -84,7 +84,48 @@ public class StudentService {
         findStudent(studentID);
         return students.findCompletedCourseCodes(studentID);
     }
+    public List<Map<String, Object>> getIncompleteCourses(int studentID) {
 
+    Map<String, Object> student = findStudent(studentID);
+    Integer programID = (Integer) student.get("program_id");
+
+    if (programID == null) {
+        throw new StudentProgressNotFoundException(
+            "No degree program assigned to this student");
+    }
+
+    return students.findIncompleteCourses(studentID, programID);
+}
+    public DegreeProgressResponse markCourseCompleted(
+            int studentID, String courseCode) {
+
+        findStudent(studentID);
+
+        int updated = students.markCourseCompleted(
+            studentID, courseCode);
+
+        if (updated == 0) {
+            throw new StudentProgressNotFoundException(
+                "Course not found in student's degree program");
+        }
+
+        return getDegreeProgress(studentID);
+    }
+    public DegreeProgressResponse markCourseIncomplete(
+        int studentID, String courseCode) {
+
+    findStudent(studentID);
+
+    int updated = students.markCourseIncomplete(
+        studentID, courseCode);
+
+    if (updated == 0) {
+        throw new StudentProgressNotFoundException(
+            "Completed Application Development course not found");
+    }
+
+    return getDegreeProgress(studentID);
+}
     private Map<String, Object> findStudent(int studentID) {
 
         List<Map<String, Object>> results =

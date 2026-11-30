@@ -21,3 +21,86 @@ progress {
   width: 100%;
   height: 22px;
 }
+
+/* Course list styling */
+.dashboard-card ul {
+  list-style-type: none;
+  padding: 0;
+  margin: 10px 0;
+}
+
+.dashboard-card li {
+  background: #ffffff;
+  border: 1px solid #dce4ee;
+  border-radius: 5px;
+  padding: 12px;
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+.dashboard-card li:hover {
+  background: #e8f0fa;
+}
+
+/* Error message styling */
+p[role="alert"] {
+  color: #b91c1c;
+  font-weight: bold;
+}
+
+/* Responsive layout */
+@media (max-width: 600px) {
+  main {
+    margin: 20px auto;
+    padding: 10px;
+  }
+
+  .dashboard-card {
+    padding: 15px;
+  }
+}
+.course-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.complete-btn {
+  background-color: #003b71;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 7px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.complete-btn:hover {
+  background-color: #00569e;
+}
+
+.complete-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.incomplete-btn {
+  background-color: #64748b;
+  color: white;
+  border: none;
+  padding: 5px 12px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.incomplete-btn:hover {
+  background-color: #475569;
+}
+
+.incomplete-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
