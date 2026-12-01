@@ -64,5 +64,11 @@ public AppUser(String name, String email, String passwordHash, String role) {
     public String getRole() {
         return role;
     }
+public Integer getProgramId() {
+    return programId;
+}
 
+public void setProgramId(Integer programId) {
+    this.programId = programId;
+}
 }
