@@ -141,6 +141,42 @@ public ResponseEntity<?> markCourseIncomplete(
     return ResponseEntity.ok(
         service.markCourseIncomplete(studentID, courseCode));
 }
+    @GetMapping("/{studentID}/plannedCourses")
+    public ResponseEntity<?> getPlannedCourses(@PathVariable("studentID") Integer studentID,
+            @AuthenticationPrincipal Jwt jwt) {
+        if (studentID < 1) return invalidStudentID();
+        if (jwt == null) return ResponseEntity.status(401).build();
+        if (!studentID.toString().equals(jwt.getSubject())) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(service.getPlannedCourses(studentID));
+    }
+
+    @PostMapping("/{studentID}/plannedCourses/{term}/{year}/{courseCode}")
+    public ResponseEntity<?> addPlannedCourse(@PathVariable("studentID") Integer studentID,
+            @PathVariable("term") String term, @PathVariable("year") int year,
+            @PathVariable("courseCode") String courseCode, @AuthenticationPrincipal Jwt jwt) {
+        if (studentID < 1) return invalidStudentID();
+        if (jwt == null) return ResponseEntity.status(401).build();
+        if (!studentID.toString().equals(jwt.getSubject())) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(service.addPlannedCourse(studentID, term, year, courseCode));
+    }
+
+    @DeleteMapping("/{studentID}/plannedCourses/{term}/{year}/{courseCode}")
+    public ResponseEntity<?> removePlannedCourse(@PathVariable("studentID") Integer studentID,
+            @PathVariable("term") String term, @PathVariable("year") int year,
+            @PathVariable("courseCode") String courseCode, @AuthenticationPrincipal Jwt jwt) {
+        if (studentID < 1) return invalidStudentID();
+        if (jwt == null) return ResponseEntity.status(401).build();
+        if (!studentID.toString().equals(jwt.getSubject())) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok(service.removePlannedCourse(studentID, term, year, courseCode));
+    }
+
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> planningError(
+            org.springframework.web.server.ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode()).body(Map.of(
+            "Message", error.getReason() == null ? "Request failed" : error.getReason()));
+    }
+
     @ExceptionHandler(
         StudentService.StudentProgressNotFoundException.class)
     public ResponseEntity<Map<String, String>> progressNotFound(

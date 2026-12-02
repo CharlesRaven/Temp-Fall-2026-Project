@@ -55,6 +55,8 @@ public class AuthService {
         String passwordHash = passwords.encode(password);
 
         AppUser user = new AppUser(name, email, passwordHash);
+        user.setProgramId(users.findDefaultProgramId()
+                .orElseThrow(() -> new IllegalStateException("Default degree program not found")));
 
         users.save(user);
     }

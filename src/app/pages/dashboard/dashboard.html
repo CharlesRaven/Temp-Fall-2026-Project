@@ -3,6 +3,11 @@
   <h2>Student Dashboard</h2>
   <p>Welcome to your degree planning website!</p>
 
+  <section class="dashboard-card">
+    <h3>Degree Program</h3>
+    <p>{{ progress?.degreeName ?? 'Loading degree program...' }}</p>
+  </section>
+
   @if (loading) {
     <p>Loading degree progress...</p>
   }
@@ -13,15 +18,10 @@
 
   @if (progress) {
     <section class="dashboard-card">
-      <h3>Degree Program</h3>
-      <p>{{ progress.degreeName }}</p>
-    </section>
-
-    <section class="dashboard-card">
       <h3>Degree Progress</h3>
       <p>{{ completionPercentage }}% Complete</p>
       <progress
-        [value]="completionPercentage"
+        [attr.value]="completionPercentage"
         max="100"
         aria-label="Degree completion progress">
       </progress>
@@ -50,63 +50,100 @@
     </section>
   }
 
+  <details class="dashboard-card collapsible-card" open>
+    <summary><h3>Planned Courses by Term</h3></summary>
+    <p><a routerLink="/planner">Manage semester plans</a></p>
+    @if (planActionError) { <p role="alert">{{ planActionError }}</p> }
+    @if (plansLoading) { <p>Loading planned courses...</p> }
+    @else if (plansError) { <p role="alert">{{ plansError }}</p> }
+    @else {
+      @for (term of plannedTerms; track term.label) {
+        <h4>{{ term.label }} — {{ term.credits }} planned credits</h4>
+        <ul>
+          @for (course of term.courses; track course.code) {
+            <li class="course-row">
+              <span>{{ course.code }} - {{ course.name }} ({{ course.creditHours }} credits)</span>
+              <div class="course-actions">
+                <button type="button" class="complete-btn" (click)="markCourseCompleted(course.code)"
+                  [disabled]="updatingCourse || coursesLoading || loading || !progress || plansLoading">Complete</button>
+                <button type="button" class="incomplete-btn" (click)="removePlannedCourse(course)"
+                  [disabled]="updatingCourse || plansLoading">Remove</button>
+              </div>
+            </li>
+          }
+        </ul>
+      } @empty { <p>No planned courses yet.</p> }
+      <p>Planned credits are not counted as completed credits.</p>
+    }
+  </details>
+
   @if (coursesLoading) {
     <p>Loading course information...</p>
   }
 
   @if (coursesErrorMessage) {
-    <p role="alert">{{ coursesErrorMessage }}</p>
+    @if (!errorMessage) {
+      <p role="alert">{{ coursesErrorMessage }}</p>
+    }
   }
 
   @if (!coursesLoading && !coursesErrorMessage && !errorMessage) {
 
-    <section class="dashboard-card">
-      <h3>Completed Courses ({{ completedCourses.length }})</h3>
+    <details class="dashboard-card collapsible-card" open>
+      <summary><h3>Completed Courses ({{ completedCourses.length }})</h3></summary>
 
       @if (completedCourses.length === 0) {
         <p>No completed courses found.</p>
       } @else {
         <ul>
           @for (course of completedCourses; track $index) {
-           <li class="course-row">
+           <li class="course-row completed-course">
   <span>{{ course.courseCode }} - {{ course.title }}</span>
+  <button type="button" class="complete-btn" (click)="ratingCourse === course.courseCode ? ratingCourse = '' : openRating(course.courseCode)"
+    [attr.aria-expanded]="ratingCourse === course.courseCode"
+    [disabled]="ratingBusy || updatingCourse">Rate Professor <span aria-hidden="true">{{ ratingCourse === course.courseCode ? '▴' : '▾' }}</span></button>
 
   <button
     type="button"
     class="incomplete-btn"
     (click)="markCourseIncomplete(course.courseCode)"
-    [disabled]="updatingCourse || coursesLoading">
+    [disabled]="updatingCourse || coursesLoading || loading || ratingBusy">
     Undo
    </button>
      </li>
+     @if (ratingCourse === course.courseCode) {
+       <li class="rating-form">
+         <div class="rating-header">
+           <strong>Rate your professor for {{ course.courseCode }}</strong>
+           <button type="button" class="rating-caret" aria-label="Collapse professor rating" (click)="ratingCourse = ''" [disabled]="ratingBusy">▴</button>
+         </div>
+         <label>Professor
+           <select [(ngModel)]="professorId" [disabled]="ratingBusy">
+             <option [ngValue]="-1">Select professor</option>
+             @for (professor of demoInstructors(course.courseCode); track professor.id) {
+               <option [ngValue]="professor.id">{{ professor.name }}</option>
+             }
+           </select>
+         </label>
+         <label>Rating
+           <select [(ngModel)]="stars" [disabled]="ratingBusy">
+             @for (star of [1, 2, 3, 4, 5]; track star) {
+               <option [ngValue]="star">{{ star }} / 5 stars</option>
+             }
+           </select>
+         </label>
+         <button type="button" (click)="saveRating()" [disabled]="ratingBusy || professorId < 0">Save Rating</button>
+         <button type="button" (click)="ratingCourse = ''" [disabled]="ratingBusy">Close</button>
+         <p role="status">{{ ratingMessage }}</p>
+         <small>Fictional professors for demonstration only.</small>
+       </li>
+     }
           }
         </ul>
       }
-    </section>
+    </details>
 
-    <section class="dashboard-card">
-      <h3>Incomplete Courses ({{ incompleteCourses.length }})</h3>
 
-      @if (incompleteCourses.length === 0) {
-        <p>No incomplete courses found.</p>
-      } @else {
-        <ul>
-          @for (course of incompleteCourses; track $index) {
-           <li class="course-row">
-  <span>{{ course.courseCode }} - {{ course.title }}</span>
-
-  <button
-    type="button"
-    class="complete-btn"
-    (click)="markCourseCompleted(course.courseCode)"
-    [disabled]="updatingCourse">
-    Complete
-   </button>
-        </li>
-          }
-        </ul>
-      }
-    </section>
 
   }
 </main>

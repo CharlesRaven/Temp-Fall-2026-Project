@@ -64,3 +64,4 @@ button:hover {
 .prerequisite-link:hover {
   color: #003366;
 }
+.course-card.completed-course { background: #e5e7eb; color: #64748b; }

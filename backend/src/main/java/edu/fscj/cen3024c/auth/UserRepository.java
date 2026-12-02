@@ -9,13 +9,9 @@ public interface UserRepository extends JpaRepository<AppUser, Integer> {
     Optional<AppUser> findByEmail(String email);
 
     @Query(value = """
-        SELECT program_id
-        FROM degree_program
-        WHERE degree_type = 'BAS'
-        AND name IN (
-            'Information Systems Technology',
-            'Information Systems Technology - Application Development'
-        )
-        """, nativeQuery = true)
+		SELECT program_id
+		FROM degree_program
+		WHERE program_id = 1
+		""", nativeQuery = true)
     Optional<Integer> findDefaultProgramId();
 }

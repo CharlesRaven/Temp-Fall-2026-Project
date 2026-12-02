@@ -104,3 +104,21 @@ p[role="alert"] {
   opacity: 0.5;
   cursor: not-allowed;
 }
+.dashboard-card li.completed-course { background: #e5e7eb; color: #64748b; }
+
+.course-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 600px) { .course-row { flex-wrap: wrap; } }
+
+.rating-form { list-style: none; padding: 12px; border: 1px solid #ddd; margin: 8px 0; }
+.rating-form label { display: inline-block; margin: 6px 12px 6px 0; }
+.rating-form select { margin-left: 6px; }
+.rating-form button { margin: 4px; }
+
+/* Expand and collapse course sections */
+.collapsible-card > summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; }
+.collapsible-card > summary::-webkit-details-marker { display: none; }
+.collapsible-card > summary::after { content: "▾"; color: #003b71; font-size: 22px; }
+.collapsible-card[open] > summary::after { content: "▴"; }
+.collapsible-card > summary h3 { margin: 0; }
+.rating-header { display: flex; align-items: center; justify-content: space-between; }
+.rating-caret { background: transparent; border: none; color: #003b71; cursor: pointer; font-size: 22px; }

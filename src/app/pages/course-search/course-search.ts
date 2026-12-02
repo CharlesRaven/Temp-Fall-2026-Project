@@ -1,7 +1,11 @@
+import { ProfessorRatingsService, demoInstructors, RatingResult } from '../../services/professor-ratings';
 
 import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { switchMap } from 'rxjs';
+import { DegreeProgressService } from '../../services/degree-progress';
+import { normalizeCourseCode } from '../../services/semester-plan';
 
 @Component({
   selector: 'app-course-search',
@@ -12,10 +16,21 @@ import { HttpClient } from '@angular/common/http';
 export class CourseSearch implements OnInit {
   private http = inject(HttpClient);
   private cdr = inject(ChangeDetectorRef);
+  private degreeService = inject(DegreeProgressService);
+  completedCodes = new Set<string>();
+  isCompleted(code: string): boolean { return this.completedCodes.has(normalizeCourseCode(code)); }
   searchText = '';
   selectedCourse: any = null;
 
   prerequisiteCodes: string[] = [];
+
+  private ratingService = inject(ProfessorRatingsService);
+  demoInstructors = demoInstructors;
+  ratingResult: RatingResult | null = null;
+  ratingLoadError = false;
+  studentRating(id: number) {
+    return this.ratingResult?.averages.find(item => item.professorId === id);
+  }
 
 readonly applicationDevelopmentCodes = [
   'COP3330C',
@@ -47,6 +62,15 @@ readonly applicationDevelopmentCodes = [
   ];
 
   ngOnInit(): void {
+  this.http.get<{ userID: number }>('/api/v1/auth/me').pipe(
+    switchMap(user => this.degreeService.getCompletedCourses(user.userID))
+  ).subscribe({
+    next: result => {
+      this.completedCodes = new Set(result.completedCourses.map(normalizeCourseCode));
+      this.cdr.detectChanges();
+    },
+    error: error => console.error('Unable to load completed courses:', error)
+  });
   this.http.get<any[]>('/api/courses').subscribe({
     next: (data) => {
       this.courses = data.map(course => ({
@@ -92,6 +116,12 @@ get filteredCourses() {
  
 showDetails(course: any) {
   this.selectedCourse = course;
+  this.ratingResult = null;
+  this.ratingLoadError = false;
+  this.ratingService.get(course.code).subscribe({
+    next: result => { if (this.selectedCourse === course) { this.ratingResult = result; this.cdr.detectChanges(); } },
+    error: () => { if (this.selectedCourse === course) { this.ratingLoadError = true; this.cdr.detectChanges(); } }
+  });
   this.prerequisiteCodes = [];
  
   course.prerequisites = 'Loading prerequisites...';

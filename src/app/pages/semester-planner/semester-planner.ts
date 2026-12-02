@@ -1,12 +1,15 @@
 
 import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
 import { CoursePrerequisitesService } from '../../services/course-prerequisites';
-import { forkJoin, switchMap } from 'rxjs';
+import { forkJoin, switchMap, of, map } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
+import { DegreeProgressService } from '../../services/degree-progress';
+import { SemesterPlanService, PlannedCourse, groupPlannedCourses, normalizeCourseCode } from '../../services/semester-plan';
 
 interface Course {
   code: string;
   name: string;
+  creditHours: number;
 }
 
 @Component({
@@ -20,12 +23,84 @@ export class SemesterPlanner implements OnInit {
   private prerequisitesService = inject(CoursePrerequisitesService);
   private cdr = inject(ChangeDetectorRef);
   private http = inject(HttpClient);
+  private planService = inject(SemesterPlanService);
+  private degreeService = inject(DegreeProgressService);
+  studentID = 0;
+  loading = true;
+  saving = false;
+  loadError = '';
+  allPlannedCourses: PlannedCourse[] = [];
   selectedSemester = 'Spring 2027';
+  readonly semesters = Array.from({ length: 5 }, (_, i) => 2027 + i)
+    .flatMap(year => ['Spring', 'Summer', 'Fall'].map(term => `${term} ${year}`));
+
+  get semesterOptions(): string[] {
+    return [...new Set([...this.semesters, ...this.allPlannedCourses.map(c => `${c.term} ${c.year}`)])]
+      .sort((a, b) => Number(a.split(' ')[1]) - Number(b.split(' ')[1]) ||
+        ['Spring', 'Summer', 'Fall'].indexOf(a.split(' ')[0]) - ['Spring', 'Summer', 'Fall'].indexOf(b.split(' ')[0]));
+  }
+
+  get plannedCourses(): PlannedCourse[] {
+    return this.allPlannedCourses.filter(c => `${c.term} ${c.year}` === this.selectedSemester);
+  }
+
+  get plannedTerms() { return groupPlannedCourses(this.allPlannedCourses); }
+  get plannedCredits(): number { return this.plannedCourses.reduce((sum, c) => sum + c.creditHours, 0); }
+
+  isCompleted(code: string): boolean {
+    return this.completedCourses.includes(normalizeCourseCode(code));
+  }
+
+  plannedTerm(code: string): string {
+    const course = this.allPlannedCourses.find(c => normalizeCourseCode(c.code) === normalizeCourseCode(code));
+    return course ? `${course.term} ${course.year}` : '';
+  }
+
+  selectSemester(semester: string): void {
+    this.selectedSemester = semester;
+    this.clearMessages();
+  }
+
+  private clearMessages(): void {
+    this.saveMessage = '';
+    this.validationChecked = false;
+    this.validationMessage = '';
+  }
   saveMessage = '';
   validationMessage = '';
   validationChecked = false;
 
   availableCourses: Course[] = [];
+  private prerequisiteGroups = new Map<string, string[][]>();
+
+  private termIndex(semester: string): number {
+    const [term, year] = semester.split(' ');
+    return Number(year) * 3 + ['Spring', 'Summer', 'Fall'].indexOf(term);
+  }
+
+  missingPrerequisites(code: string): string[] {
+    const groups = this.prerequisiteGroups.get(normalizeCourseCode(code));
+    if (!groups) return ['Prerequisite rules unavailable'];
+    const eligible = new Set(this.completedCourses);
+    for (const planned of this.allPlannedCourses) {
+      if (this.termIndex(`${planned.term} ${planned.year}`) < this.termIndex(this.selectedSemester)) {
+        eligible.add(normalizeCourseCode(planned.code));
+      }
+    }
+    return groups.filter(group => !group.some(code => eligible.has(normalizeCourseCode(code))))
+      .map(group => group.length > 1 ? `(${group.join(' OR ')})` : group[0]);
+  }
+
+  canAddCourse(code: string): boolean {
+    return !this.loading && !this.saving && !this.loadError && !this.isCompleted(code) &&
+      !this.plannedTerm(code) && this.missingPrerequisites(code).length === 0;
+  }
+
+  courseButtonLabel(code: string): string {
+    if (this.isCompleted(code)) return 'Completed';
+    if (this.plannedTerm(code)) return 'Planned: ' + this.plannedTerm(code);
+    return this.missingPrerequisites(code).length ? 'Prerequisites Not Met' : 'Add Course';
+  }
 
   readonly courseCategories = [
   {
@@ -87,162 +162,108 @@ get otherCourses(): Course[] {
   );
 }
 
-  plannedCourses: Course[] = [];
-
-ngOnInit(): void {
-
-  this.http.get<any[]>('/api/courses').subscribe({
-  next: (data) => {
-    this.availableCourses = data.map(course => ({
-      code: course.courseCode,
-      name: course.title
-    }));
-    this.cdr.detectChanges();
-  },
-  error: (error) => {
-    console.error('Error loading available courses:', error);
-  }
-});
-
-  const savedPlan = localStorage.getItem('fscjDegreePlan');
-
-  if (savedPlan) {
-    try {
-      const plan = JSON.parse(savedPlan);
-
-      if (
-        typeof plan.semester === 'string' &&
-        Array.isArray(plan.courses)
-      ) {
-        this.selectedSemester = plan.semester;
-        this.plannedCourses = plan.courses;
+  ngOnInit(): void {
+    this.http.get<{ userID: number }>('/api/v1/auth/me').pipe(
+      switchMap(user => {
+        this.studentID = user.userID;
+        return forkJoin({
+          catalog: this.degreeService.getAllCourses(),
+          completed: this.degreeService.getCompletedCourses(user.userID),
+          plan: this.planService.getPlan(user.userID)
+        });
+      }),
+      switchMap(data => {
+        const requests = data.catalog.map(c => this.prerequisitesService.getPrerequisites(normalizeCourseCode(c.courseCode)));
+        return (requests.length ? forkJoin(requests) : of([])).pipe(
+          map(rules => ({ ...data, rules }))
+        );
+      })
+    ).subscribe({
+      next: ({ catalog, completed, plan, rules }) => {
+        this.prerequisiteGroups = new Map(rules.map(rule => [normalizeCourseCode(rule.courseID), rule.prerequisiteGroups]));
+        this.availableCourses = catalog.map(c => ({ code: c.courseCode, name: c.title, creditHours: c.creditHours }));
+        this.completedCourses = completed.completedCourses.map(normalizeCourseCode);
+        this.allPlannedCourses = plan;
+        this.loading = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.loadError = 'Unable to load courses or semester plans. Refresh the page to try again.';
+        this.loading = false;
+        this.cdr.detectChanges();
       }
-    } catch {
-      this.saveMessage = 'Unable to load the previously saved plan.';
-    }
+    });
   }
-}
-
 
   addCourse(course: Course): void {
-    this.saveMessage = '';
-    this.validationChecked = false;
-    this.validationMessage = '';
-    const exists = this.plannedCourses.some(
-      item => item.code === course.code
-    );
+    if (!this.canAddCourse(course.code)) return;
+    this.clearMessages();
+    this.saving = true;
+    this.planService.addCourse(this.studentID, this.selectedSemester, course.code).subscribe({
+      next: plan => {
+        this.allPlannedCourses = plan;
+        this.saveMessage = `Course added to ${this.selectedSemester}.`;
+        this.saving = false;
+        this.cdr.detectChanges();
+      },
+      error: error => {
+        this.saveMessage = error.error?.Message ?? 'Unable to add course. Refresh and try again.';
+        this.saving = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
 
-    if (!exists) {
-      this.plannedCourses.push(course);
-    }
+  completeCourse(course: PlannedCourse): void {
+    if (this.loading || this.saving || this.loadError || this.isCompleted(course.code)) return;
+    this.clearMessages();
+    this.saving = true;
+    this.degreeService.markCourseCompleted(this.studentID, course.code).subscribe({
+      next: () => {
+        const code = normalizeCourseCode(course.code);
+        this.completedCourses = [...new Set([...this.completedCourses, code])];
+        this.allPlannedCourses = this.allPlannedCourses.filter(c => normalizeCourseCode(c.code) !== code);
+        this.saveMessage = 'Course marked as completed.';
+        this.saving = false;
+        this.cdr.detectChanges();
+      },
+      error: error => {
+        this.saveMessage = error.error?.Message ?? 'Unable to complete course. Please try again.';
+        this.saving = false;
+        this.cdr.detectChanges();
+      }
+    });
   }
 
   removeCourse(course: Course): void {
-    this.saveMessage = '';
-    this.validationChecked = false;
-    this.validationMessage = '';
-
-    this.plannedCourses = this.plannedCourses.filter(
-      item => item.code !== course.code
-    );
-  }
-   checkPrerequisites(): void {
-  this.validationChecked = true;
-
-  if (this.plannedCourses.length === 0) {
-    this.validationMessage =
-      'Please add at least one course before checking prerequisites.';
-    return;
-  }
-
-  this.validationMessage =
-    'Loading prerequisites from backend...'
-  const completedCoursesRequest = this.http.get<{
-    userID: number;
-  }>('/api/v1/auth/me').pipe(
-   switchMap(user =>
-      this.http.get<{
-        studentID: number;
-        completedCourses: string[];
-      }>(`/api/students/${user.userID}/completedCourses`)
-  )
-);
-
-  const prerequisiteRequests = this.plannedCourses.map(course =>
-    this.prerequisitesService.getPrerequisites(
-      course.code.replace(/\s+/g, '')
-    )
-  );
-
-  forkJoin({
-    student: completedCoursesRequest,
-    prerequisites: forkJoin(prerequisiteRequests)
-  }).subscribe({
-    next: ({ student, prerequisites }) => {
-
-      this.completedCourses = student.completedCourses.map(
-        code => code.replace(/\s+/g, '').toUpperCase()
-      );
-
-      this.validationMessage = prerequisites.map(response => {
-
-        const groups = response.prerequisiteGroups;
-
-        if (!Array.isArray(groups)) {
-          return `${response.courseID}: Prerequisite rules unavailable.`;
-        }
-
-        if (groups.length === 0) {
-          return `${response.courseID}: No prerequisites required.`;
-        }
-
-        const missingGroups = groups.filter(group =>
-          !group.some(code =>
-            this.completedCourses.includes(
-              code.replace(/\s+/g, '').toUpperCase()
-            )
-          )
-        );
-
-        if (missingGroups.length === 0) {
-          return `${response.courseID}: Prerequisites Met`;
-        }
-
-        const missing = missingGroups.map(group =>
-          group.length > 1
-            ? `(${group.join(' OR ')})`
-            : group[0]
-        ).join(' AND ');
-
-        return `${response.courseID}: Prerequisites Not Met - Missing: ${missing}`;
-
-      }).join('\n');
-
-      this.cdr.detectChanges();
-    },
-
-    error: (error) => {
-      console.error('Prerequisite validation failed:', error);
-
-      this.validationMessage =
-        'Unable to load completed courses or prerequisites.';
-
-      this.cdr.detectChanges();
-    }
-  });
-}
-  savePlan(): void {
-  if (this.plannedCourses.length === 0) {
-    this.saveMessage = 'Please add at least one course before saving.';
-    return;
+    if (this.loading || this.saving || this.loadError) return;
+    this.clearMessages();
+    this.saving = true;
+    this.planService.removeCourse(this.studentID, this.selectedSemester, course.code).subscribe({
+      next: plan => {
+        this.allPlannedCourses = plan;
+        this.saveMessage = 'Course removed from plan.';
+        this.saving = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.saveMessage = 'Unable to remove course. Please try again.';
+        this.saving = false;
+        this.cdr.detectChanges();
+      }
+    });
   }
 
-  const plan = {
-    semester: this.selectedSemester,
-    courses: this.plannedCourses
-  };
-
-  localStorage.setItem('fscjDegreePlan', JSON.stringify(plan));
-  this.saveMessage = 'Your semester plan has been saved in this browser.';
-}
+  checkPrerequisites(): void {
+    if (this.loading || this.saving || this.loadError) return;
+    this.validationChecked = true;
+    this.validationMessage = this.plannedCourses.length === 0
+      ? 'Please add at least one course before checking prerequisites.'
+      : this.plannedCourses.map(course => {
+          const missing = this.missingPrerequisites(course.code);
+          return missing.length
+            ? `${course.code}: Prerequisites Not Met - Missing: ${missing.join(' AND ')}`
+            : `${course.code}: Prerequisites Met`;
+        }).join('\n');
+  }
 }
