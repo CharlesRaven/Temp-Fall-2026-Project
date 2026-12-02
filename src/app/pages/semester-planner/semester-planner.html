@@ -1,75 +1,128 @@
 
 <main class="planner-container">
   <h2>Semester Planner</h2>
-  <p>Organize courses for your upcoming semester.</p>
+  <p>Organize courses by term. Changes are saved automatically to your account.</p>
 
   <section class="planner-card">
     <h3>Select Semester</h3>
-    
-  <select
-  aria-label="Select semester"
-  [value]="selectedSemester"
-  (change)="selectedSemester = $any($event.target).value; saveMessage = ''"
->
-  <option>Spring 2027</option>
-  <option>Summer 2027</option>
-  <option>Fall 2027</option>
-  </select>
 
+    <select
+      aria-label="Select semester"
+      [value]="selectedSemester"
+      (change)="selectSemester($any($event.target).value)"
+      [disabled]="loading || saving"
+    >
+      @for (semester of semesterOptions; track semester) {
+        <option [value]="semester">{{ semester }}</option>
+      }
+    </select>
   </section>
 
+  @if (loading) { <p>Loading your courses and plans...</p> }
+  @if (loadError) { <p role="alert">{{ loadError }}</p> }
+  @if (!loading && !loadError) {
   <section class="planner-card">
     <h3>Available Courses</h3>
+    <p>Prerequisites must be completed or planned in an earlier semester.</p>
 
-    @for (course of availableCourses; track course.code) {
-      <div>
-        <p>{{ course.code.slice(0, 3) }} {{ course.code.slice(3) }} – {{ course.name }}</p>
-        <button type="button" (click)="addCourse(course)">
-          Add Course
-        </button>
-      </div>
+    @for (category of courseCategories; track category.name) {
+      <details class="course-category">
+        <summary>{{ category.name }}</summary>
+
+        @for (course of getCoursesByCategory(category.codes); track course.code) {
+          <div class="course-row" [class.completed-course]="isCompleted(course.code)">
+            <p>
+              {{ course.code.slice(0, 3) }}
+              {{ course.code.slice(3) }} – {{ course.name }}
+              @if (!isCompleted(course.code) && !plannedTerm(course.code) && missingPrerequisites(course.code).length) {
+                <small class="missing-prerequisites">Missing: {{ missingPrerequisites(course.code).join(' AND ') }}</small>
+              }
+            </p>
+
+            <button type="button" (click)="addCourse(course)" [disabled]="!canAddCourse(course.code)">
+              {{ courseButtonLabel(course.code) }}
+            </button>
+          </div>
+        } @empty {
+          <p>No courses available in this category.</p>
+        }
+      </details>
     }
+
+    <details class="course-category">
+      <summary>Other Available Courses</summary>
+
+      @for (course of otherCourses; track course.code) {
+        <div class="course-row" [class.completed-course]="isCompleted(course.code)">
+          <p>
+            {{ course.code.slice(0, 3) }}
+            {{ course.code.slice(3) }} – {{ course.name }}
+            @if (!isCompleted(course.code) && !plannedTerm(course.code) && missingPrerequisites(course.code).length) {
+              <small class="missing-prerequisites">Missing: {{ missingPrerequisites(course.code).join(' AND ') }}</small>
+            }
+          </p>
+
+          <button type="button" (click)="addCourse(course)" [disabled]="!canAddCourse(course.code)">
+            {{ courseButtonLabel(course.code) }}
+          </button>
+        </div>
+      } @empty {
+        <p>No additional courses available.</p>
+      }
+    </details>
   </section>
 
   <section class="planner-card">
-    <h3>Planned Courses</h3>
+    <h3>Planned Courses — {{ selectedSemester }}</h3>
+    <p>{{ plannedCredits }} planned credits (not yet earned)</p>
 
     @if (plannedCourses.length === 0) {
       <p>No courses selected yet.</p>
     }
 
     @for (course of plannedCourses; track course.code) {
-      <div>
-        <p>{{ course.code.slice(0, 3) }} {{ course.code.slice(3) }} – {{ course.name }}</p>
-        <button type="button" (click)="removeCourse(course)">
-          Remove Course
-        </button>
+      <div class="course-row">
+        <p>
+          {{ course.code.slice(0, 3) }}
+          {{ course.code.slice(3) }} – {{ course.name }}
+          @if (missingPrerequisites(course.code).length) {
+            <small class="missing-prerequisites">Prerequisites no longer met: {{ missingPrerequisites(course.code).join(' AND ') }}</small>
+          }
+        </p>
+
+        <div class="course-actions">
+          <button type="button" (click)="completeCourse(course)" [disabled]="saving || isCompleted(course.code)">Complete</button>
+          <button type="button" (click)="removeCourse(course)" [disabled]="saving">Remove Course</button>
+        </div>
       </div>
     }
   </section>
 
- <section class="planner-card">
-  <h3>Prerequisite Validation</h3>
+  <section class="planner-card">
+    <h3>Prerequisite Validation</h3>
 
-  <button type="button" (click)="checkPrerequisites()">
-    Check Prerequisites
-  </button>
+    <button type="button" (click)="checkPrerequisites()" [disabled]="saving || plannedCourses.length === 0">
+      Check Prerequisites
+    </button>
 
-  
+    @if (validationChecked) {
+      <p role="status" style="white-space: pre-line;">
+        {{ validationMessage }}
+      </p>
+    }
+  </section>
 
-@if (validationChecked) {
-  <p role="status" style="white-space: pre-line;">{{ validationMessage }}</p>
-}
+  <section class="planner-card">
+    <h3>All Planned Terms</h3>
+    @for (term of plannedTerms; track term.label) {
+      <button type="button" [disabled]="saving" (click)="selectSemester(term.label)">
+        {{ term.label }} — {{ term.courses.length }} courses, {{ term.credits }} credits
+      </button>
+    } @empty { <p>No planned courses yet.</p> }
+  </section>
+  }
 
-
-</section>
-
-<button type="button" (click)="savePlan()">
-  Save Plan
-</button>
-
-@if (saveMessage) {
-  <p role="status">{{ saveMessage }}</p>
-}
-
+  @if (saveMessage) {
+    <p role="status">{{ saveMessage }}</p>
+  }
 </main>

@@ -16,48 +16,69 @@
   <h3>Search Results</h3>
 
   @for (course of filteredCourses; track course.code) {
-    <div class="course-card">
+    <div class="course-card" [class.completed-course]="isCompleted(course.code)">
       <div>
         <strong>{{ course.code }}</strong>
         <p>{{ course.title }}</p>
+        @if (isCompleted(course.code)) { <span>Completed</span> }
       </div>
       <button type="button" (click)="showDetails(course)">
         Details
       </button>
     </div>
-    @if (selectedCourse && selectedCourse.code === course.code) {
+   @if (selectedCourse && selectedCourse.code === course.code) {
     <section class="course-details">
       <h3>Course Details</h3>
       <p><strong>Course:</strong> {{ selectedCourse.code }}</p>
       <p><strong>Title:</strong> {{ selectedCourse.title }}</p>
       <p><strong>Credits:</strong> {{ selectedCourse.credits }}</p>
       <p><strong>Description:</strong> {{ selectedCourse.description }}</p>
+      <h4>Professors and Ratings</h4>
+      <ul class="professor-list">
+        @for (professor of demoInstructors(selectedCourse.code); track professor.name) {
+          <li><strong>{{ professor.name }}</strong>
+            @if (studentRating(professor.id); as actual) {
+              <p>Rating: {{ actual.average.toFixed(1) }} / 5 ({{ actual.count }} student ratings)</p>
+            } @else if (ratingResult) {
+              <p>Rating: {{ professor.rating }} / 5 (default sample rating)</p>
+            } @else if (ratingLoadError) {
+              <p>Default sample rating: {{ professor.rating }} / 5</p>
+            } @else {
+              <p>Loading rating...</p>
+            }
+            @if (ratingResult?.own?.[0]?.professorId === professor.id) {
+              <p>Your rating: {{ ratingResult?.own?.[0]?.rating }} / 5</p>
+            }
+          </li>
+        }
+      </ul>
+      @if (ratingLoadError) { <p>Student ratings are temporarily unavailable.</p> }
 
-<p><strong>Prerequisites:</strong></p>
+      <p><strong>Prerequisites:</strong></p>
 
 @if (prerequisiteCodes.length > 0) {
+  @if (selectedCourse.code === 'COP3330C') {
+    <p><strong>Complete one of the following courses:</strong></p>
+  }
   @for (code of prerequisiteCodes; track code) {
-    <button
-      type="button"
-      class="prerequisite-link"
-      (click)="openPrerequisite(code)">
-      {{ code.replace('COP', 'COP ') }}
-    </button>
+    <p>
+      <button
+        type="button"
+        class="prerequisite-link"
+        (click)="openPrerequisite(code)">
+        {{ getPrerequisiteLabel(code) }}
+      </button>
+    </p>
   }
 } @else {
   <p>{{ selectedCourse.prerequisites }}</p>
 }
-
-
-      <button type="button" (click)="selectedCourse = null">
+      <button type="button" (click)="selectedCourse = null; searchText = ''">
         Close Details
       </button>
-    </section>
+       </section>
   }
-
   } @empty {
     <p>No courses found.</p>
   }
-
-
 </main>
